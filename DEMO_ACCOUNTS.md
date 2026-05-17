@@ -1,95 +1,48 @@
-# Demo Accounts — PropPilot Take-Home
+# Demo Accounts - PropPilot Take-Home
 
-## Credenciais
+## Credentials
 
-| Email | Senha | Agência | Função |
-|-------|-------|---------|--------|
-| `user1@alpha.local` | `user1` | Alpha Imoveis | Corretor — acessa inbox de contatos da Alpha |
-| `user2@bravo.local` | `user2` | Bravo Realty | Corretor — acessa inbox de contatos da Bravo |
+| Email | Password | Agency | Role |
+|-------|----------|--------|------|
+| user1@alpha.local | user1 | Alpha Imoveis | Agent with access to Alpha inbox |
+| user2@bravo.local | user2 | Bravo Realty | Agent with access to Bravo inbox |
 
----
+## What These Accounts Are For
 
-## O que essas contas fazem?
-
-### Contexto: Multi-tenant com isolamento
-
-Imagine que o PropPilot é um **SaaS para imobiliárias**. Cada imobiliária é um "tenant" (inquilino) independente. Não queremos que um corretor de uma agência veja os contatos de outra.
+This take-home is multi-tenant.
+Each user belongs to one agency, and RLS ensures they can only view and update contacts from their own agency.
 
 ### User1 (Alpha Imoveis)
 
-- **Login**: `user1@alpha.local` / `user1`
-- **Pode fazer**:
-  - Acessar `/inbox` e ver **apenas** contatos que chegaram no formulário público de `alpha-imoveis`
-  - Alterar status dos contatos (new → contacted → discarded)
-  - Ver contatos em tempo real quando alguém preenche o formulário `/c/alpha-imoveis`
-- **NÃO pode fazer**:
-  - Ver contatos da Bravo Realty (bloqueado por RLS no banco)
-  - Acessar o inbox da Bravo mesmo que tente mexer na URL
+- Can sign in and access the inbox at /inbox.
+- Can view only contacts created through /c/alpha-imoveis.
+- Can update contact status (new, contacted, discarded).
+- Receives realtime contact updates for Alpha.
+- Cannot access Bravo contacts.
 
 ### User2 (Bravo Realty)
 
-- **Login**: `user2@bravo.local` / `user2`
-- **Pode fazer**:
-  - Acessar `/inbox` e ver **apenas** contatos que chegaram no formulário público de `bravo-realty`
-  - Alterar status dos contatos (new → contacted → discarded)
-  - Ver contatos em tempo real quando alguém preenche o formulário `/c/bravo-realty`
-- **NÃO pode fazer**:
-  - Ver contatos da Alpha Imoveis (bloqueado por RLS no banco)
-  - Acessar o inbox da Alpha mesmo que tente mexer na URL
+- Can sign in and access the inbox at /inbox.
+- Can view only contacts created through /c/bravo-realty.
+- Can update contact status (new, contacted, discarded).
+- Receives realtime contact updates for Bravo.
+- Cannot access Alpha contacts.
 
----
+## Why Isolation Works
 
-## Por que funciona assim?
+- Public users create contacts through the SQL RPC function create_contact_by_slug.
+- The function resolves agency slug to agency id and inserts safely.
+- Authenticated agents are mapped in profiles (user id -> agency id).
+- RLS policies on contacts enforce tenant filtering in SQL.
 
-### No banco (SQL/RLS)
+Result:
+- user1 sees Alpha data only.
+- user2 sees Bravo data only.
 
-Quando User1 tenta fazer `SELECT * FROM contacts`:
+## Quick Verification Flow
 
-```sql
--- O RLS automaticamente filtra:
-SELECT * FROM contacts
-WHERE agency_id = (
-  SELECT agency_id
-  FROM profiles
-  WHERE user_id = 'UUID_DO_USER1'
-)
-```
-
-**User1 vê apenas:** contatos da Alpha (agency_id = alpha's id)  
-**User2 vê apenas:** contatos da Bravo (agency_id = bravo's id)
-
-É a política `contacts_select_own_agency` fazendo a mágica. Mesmo que o app front-end tente burlá-la, o banco rejeita.
-
-### No formulário público
-
-Quando alguém acessa `/c/alpha-imoveis` e submete:
-
-```
-Nome: João Silva
-Email: joao@email.com
-Mensagem: Tenho interesse em um imóvel
-```
-
-Isso chama a função `create_contact_by_slug('alpha-imoveis', ...)` que:
-
-1. Resolve `'alpha-imoveis'` → encontra o UUID correto da Alpha
-2. Insere o contato com `agency_id = alpha's uuid`
-3. Ninguém precisa logar; é puro SQL seguro
-
-Depois, **User1 e User2 veem em tempo real** (via realtime Supabase) os novos contatos chegando — cada um no seu inbox, isolado.
-
----
-
-## Resumo Visual
-
-```
-Público (sem login)
-├─ /c/alpha-imoveis  → formulário → insere em contacts (agency=alpha)
-└─ /c/bravo-realty   → formulário → insere em contacts (agency=bravo)
-
-Autenticado (com login)
-├─ User1 → /inbox → vê APENAS contatos da Alpha (RLS garante)
-└─ User2 → /inbox → vê APENAS contatos da Bravo (RLS garante)
-```
-
-**Verificar isolamento**: Loga com User1, anota um contato. Loga com User2. Se vê diferentes, RLS tá certo!
+1. Submit one contact on /c/alpha-imoveis.
+2. Submit one contact on /c/bravo-realty.
+3. Sign in with user1@alpha.local and verify only Alpha contact appears.
+4. Sign in with user2@bravo.local and verify only Bravo contact appears.
+5. Change status and save; verify persistence and realtime updates.
