@@ -10,6 +10,10 @@ Tech stack:
 Starter note:
 - Project scaffold started from `npm create vite@latest . -- --template react-ts`.
 
+Database setup:
+- The full SQL used for the Supabase project is versioned in `supabase/schema.sql`.
+- It includes tables, enum, indexes, RLS policies, grants, realtime publication setup, and the public RPC used by the form.
+
 ## Local Run
 
 1. Install dependencies:
@@ -24,6 +28,10 @@ npm install
 VITE_SUPABASE_URL=your_supabase_project_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
+
+2.1. In Supabase, run `supabase/schema.sql` in the SQL Editor.
+
+2.2. Create the two demo users in Authentication > Users, then run the commented profile-linking insert at the bottom of `supabase/schema.sql` with the real user UUIDs.
 
 3. Start dev server:
 
@@ -73,6 +81,10 @@ Status enum:
 Supporting indexes:
 - `(agency_id, created_at desc)` for inbox ordering.
 - `(agency_id, status)` for common status-based queries.
+
+SQL source of truth:
+- `supabase/schema.sql` is the canonical setup file for the database layer.
+- It documents the exact schema and security model used by the project.
 
 ## RLS Design (Two Audiences)
 
